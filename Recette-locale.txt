@@ -1,0 +1,27 @@
+{ server_version: '16.16' }
+GET / 200 91 ms
+GET /board.js 200 12 ms
+GET /styles.css 200 7 ms
+GET /api/info 200 8 ms
+GET /healthz 200 4 ms
+GET /readyz 200 116 ms
+GET /api/tasks 200 12 ms
+POST /api/tasks 201 68 ms
+POST /api/tasks 201 12 ms
+POST /api/tasks 201 7 ms
+GET /api/tasks 200 5 ms
+GET /api/tasks/4 200 6 ms
+PATCH /api/tasks/4 200 8 ms
+PUT /api/tasks/4 200 5 ms
+DELETE /api/tasks/4 204 4 ms
+GET /api/tasks/4 404 4 ms
+GET /api/tasks/invalid 400 2 ms
+POST /api/tasks 400 4 ms
+Connexion PostgreSQL inactive perdue 57P01
+GET /healthz 200 4 ms
+GET /readyz 503 6 ms
+Échec de la requête ECONNREFUSED
+GET /api/tasks 503 5 ms
+GET /readyz 200 156 ms
+GET /api/tasks 200 22 ms
+CRUD, T3 local et équivalent T6 local validés. PID Node inchangé.
