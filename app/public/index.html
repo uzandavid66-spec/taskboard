@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TaskBoard</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/board.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>TaskBoard</h1>
+      <p>Pod <code id="pod">…</code></p>
+    </header>
+    <form id="create">
+      <label for="titre">Nouvelle tâche</label>
+      <input id="titre" name="titre" maxlength="255" required>
+      <button>Ajouter</button>
+    </form>
+    <p id="status" role="status"></p>
+    <ul id="tasks" aria-label="Liste des tâches"></ul>
+  </main>
+</body>
+</html>

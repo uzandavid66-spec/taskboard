@@ -1,0 +1,200 @@
+name: TaskBoard - recette Kubernetes P1
+on:
+  push:
+    branches: [feat/app]
+    paths: ['.github/workflows/recette-p1.yml', 'app/**', 'db/**']
+permissions:
+  contents: read
+jobs:
+  recette:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Créer le cluster temporaire et construire l’image
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/minikube" https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-linux-amd64
+          chmod +x "$RUNNER_TEMP/minikube"
+          "$RUNNER_TEMP/minikube" start -p taskboard-p1 --driver=docker --container-runtime=docker \
+            --cni=calico --kubernetes-version=v1.34.0 --cpus=2 --memory=4096 --wait-timeout=240s
+          curl -fsSLo "$RUNNER_TEMP/kubectl" https://dl.k8s.io/release/v1.34.0/bin/linux/amd64/kubectl
+          chmod +x "$RUNNER_TEMP/kubectl"
+          export PATH="$RUNNER_TEMP:$PATH"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          kubectl version
+          kubectl get nodes
+          kubectl get daemonsets -A | grep calico-node
+          docker build -t taskboard-p1:recette -f - app <<'DOCKER'
+          FROM node:22-alpine
+          WORKDIR /app
+          COPY package*.json ./
+          RUN npm ci --omit=dev
+          COPY src ./src
+          COPY public ./public
+          USER node
+          CMD ["node", "src/server.js"]
+          DOCKER
+          "$RUNNER_TEMP/minikube" -p taskboard-p1 image load taskboard-p1:recette
+      - name: Déployer PostgreSQL et les deux Pods web
+        run: |
+          if [[ -f k8s/kustomization.yaml ]]; then
+            echo "Manifestes k8s/ présents sur la branche. Cette recette P1 utilise son déploiement de test."
+          else
+            echo "Aucun k8s/kustomization.yaml sur feat/app. Déploiement de test P1."
+          fi
+          kubectl create namespace taskboard
+          kubectl -n taskboard create configmap db-init --from-file=db/init.sql
+          pw=$(openssl rand -hex 24)
+          kubectl -n taskboard create secret generic db-credentials --from-literal=DB_PASSWORD="$pw"
+          kubectl -n taskboard apply -f - <<'YAML'
+          apiVersion: v1
+          kind: Service
+          metadata:
+            name: db
+          spec:
+            selector: {app: db}
+            ports: [{port: 5432}]
+          ---
+          apiVersion: apps/v1
+          kind: StatefulSet
+          metadata:
+            name: db
+          spec:
+            serviceName: db
+            replicas: 1
+            selector:
+              matchLabels: {app: db}
+            template:
+              metadata:
+                labels: {app: db}
+              spec:
+                containers:
+                  - name: db
+                    image: postgres:16-alpine
+                    env:
+                      - name: POSTGRES_DB
+                        value: taskboard
+                      - name: POSTGRES_USER
+                        value: taskboard
+                      - name: POSTGRES_PASSWORD
+                        valueFrom:
+                          secretKeyRef: {name: db-credentials, key: DB_PASSWORD}
+                      - name: PGDATA
+                        value: /var/lib/postgresql/data/pgdata
+                    readinessProbe:
+                      exec:
+                        command: [pg_isready, -h, '127.0.0.1', -U, taskboard]
+                    volumeMounts:
+                      - {name: data, mountPath: /var/lib/postgresql/data}
+                      - {name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+                volumes:
+                  - name: init
+                    configMap: {name: db-init}
+            volumeClaimTemplates:
+              - metadata: {name: data}
+                spec:
+                  accessModes: [ReadWriteOnce]
+                  resources:
+                    requests: {storage: 1Gi}
+          ---
+          apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: web
+          spec:
+            replicas: 2
+            selector:
+              matchLabels: {app: web}
+            template:
+              metadata:
+                labels: {app: web}
+              spec:
+                containers:
+                  - name: web
+                    image: taskboard-p1:recette
+                    imagePullPolicy: Never
+                    env:
+                      - {name: DB_HOST, value: db}
+                      - {name: DB_PORT, value: '5432'}
+                      - {name: DB_NAME, value: taskboard}
+                      - {name: DB_USER, value: taskboard}
+                      - {name: APP_PORT, value: '3000'}
+                      - name: DB_PASSWORD
+                        valueFrom:
+                          secretKeyRef: {name: db-credentials, key: DB_PASSWORD}
+                    livenessProbe:
+                      httpGet: {path: /healthz, port: 3000}
+                      periodSeconds: 2
+                    readinessProbe:
+                      httpGet: {path: /readyz, port: 3000}
+                      periodSeconds: 2
+                      timeoutSeconds: 3
+          YAML
+          kubectl -n taskboard rollout status statefulset/db --timeout=150s
+          kubectl -n taskboard rollout status deployment/web --timeout=90s
+      - name: T3 et T6 sur les Pods
+        run: |
+          k() { kubectl -n taskboard "$@"; }
+          echo '## Recette P1 — Minikube v1.39.0, Kubernetes v1.34.0, Calico' >> "$GITHUB_STEP_SUMMARY"
+          report() {
+            local title="$1"
+            local pods
+            pods=$(k get pods)
+            printf '\n### %s\n%s\n' "$title" "$pods"
+            {
+              printf '\n### %s\n\n' "$title"
+              printf '%s\n' '```text' "$pods" '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+          snapshot() {
+            k get pods -l app=web -o json | jq -c '[.items[] | {uid: .metadata.uid, restarts: .status.containerStatuses[0].restartCount}] | sort_by(.uid)'
+          }
+          pod=$(k get pods -l app=web -o jsonpath='{.items[0].metadata.name}')
+          k port-forward "pod/$pod" 3000:3000 &
+          tunnel=$!
+          trap 'kill "$tunnel" 2>/dev/null || true' EXIT
+          url=http://127.0.0.1:3000
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 "$url/healthz"
+          printf '\n### T3 - trois créations\n'
+          for letter in A B C; do
+            data=$(jq -nc --arg titre "T3 David $letter" '{titre:$titre}')
+            code=$(curl -sS -o "$RUNNER_TEMP/task.json" -w '%{http_code}'               -H 'Content-Type: application/json' --data "$data" "$url/api/tasks")
+            test "$code" = 201
+            cat "$RUNNER_TEMP/task.json"
+            echo
+          done
+          check_tasks() {
+            curl -fsS "$url/api/tasks" | jq -e '[.[] | select(.titre | startswith("T3 David ")) | .titre] | sort == ["T3 David A","T3 David B","T3 David C"]'
+          }
+          check_tasks
+          report 'T6 — avant arrêt de PostgreSQL'
+          baseline=$(snapshot)
+          k scale statefulset/db --replicas=0
+          k wait --for=delete pod/db-0 --timeout=70s
+          k wait --for=condition=Ready=false pods -l app=web --timeout=70s
+          report 'T6 — PostgreSQL à zéro réplica'
+          test "$(snapshot)" = "$baseline"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/healthz")" = 200
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/readyz")" = 503
+          echo '/healthz 200 ; /readyz 503'
+          k scale statefulset/db --replicas=1
+          k rollout status statefulset/db --timeout=90s
+          k wait --for=condition=Ready pods -l app=web --timeout=70s
+          report 'T6 — PostgreSQL rétabli'
+          test "$(snapshot)" = "$baseline"
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/readyz")" = 200
+          check_tasks
+          echo '/readyz 200 ; mêmes Pods web, aucun redémarrage ; T3 et T6 validés'
+          {
+            echo
+            echo '**T3 validé** — 3 créations HTTP 201, relues avant et après le redémarrage de PostgreSQL.'
+            echo
+            echo '**T6 validé** — healthz 200 pendant la coupure, readyz 503 puis 200. Mêmes Pods, sans redémarrage.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Diagnostic en cas d’échec
+        if: failure()
+        run: |
+          kubectl -n taskboard get pods,pvc -o wide || true
+          kubectl -n taskboard get events --sort-by=.lastTimestamp || true
