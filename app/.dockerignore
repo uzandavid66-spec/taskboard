@@ -1,0 +1,16 @@
+# DOC-4 : rien d'inutile ni de secret dans le contexte de build
+node_modules
+npm-debug.log*
+.git
+.gitignore
+.env
+.env.*
+*.md
+Dockerfile
+.dockerignore
+coverage
+.vscode
+.idea
+*.key
+*.crt
+*.pem

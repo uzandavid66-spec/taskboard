@@ -1,0 +1,45 @@
+# Environnement de développement local (DOC-6) : docker compose up --build
+# Les valeurs sensibles viennent du fichier .env (non versionné), créé depuis .env.example.
+name: taskboard
+
+services:
+  db:
+    image: postgres:16-alpine                 # même image que dans Kubernetes (DB-1)
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME manquant dans .env}
+      POSTGRES_USER: ${DB_USER:?DB_USER manquant dans .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data      # persistance (équivalent du PVC)
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro   # schéma + 3 tâches (DB-5)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    # Pas de "ports:" : la base n'est joignable que depuis le réseau compose,
+    # comme le Service ClusterIP "db" dans Kubernetes.
+
+  web:
+    build: ./app
+    image: taskboard-web:dev
+    environment:
+      DB_HOST: db                             # nom du service = DNS interne
+      DB_PORT: "5432"
+      DB_NAME: ${DB_NAME:?DB_NAME manquant dans .env}
+      DB_USER: ${DB_USER:?DB_USER manquant dans .env}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant dans .env}
+      APP_PORT: "3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    # Durcissement, comme le securityContext Kubernetes (SEC-2)
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  db-data:
