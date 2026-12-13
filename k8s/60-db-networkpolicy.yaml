@@ -1,0 +1,30 @@
+# ==============================================================================
+# BONUS SEC-3 : Isolation réseau de la base de données (NetworkPolicy)
+# ==============================================================================
+# Autorise uniquement les Pods web (tier: web) à joindre PostgreSQL (tier: db)
+# sur le port TCP 5432. Nécessite un CNI compatible (ex. minikube --cni=calico).
+# ==============================================================================
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-allow-web-only
+  namespace: taskboard
+  labels:
+    app: taskboard
+    tier: db
+spec:
+  podSelector:
+    matchLabels:
+      app: taskboard
+      tier: db
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: taskboard
+              tier: web
+      ports:
+        - protocol: TCP
+          port: 5432
