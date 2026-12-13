@@ -1,0 +1,7 @@
+﻿# Namespace dédié : regroupe et isole toutes les ressources du projet TaskBoard
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: taskboard
+  labels:
+    app: taskboard
