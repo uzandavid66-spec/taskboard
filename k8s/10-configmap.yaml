@@ -1,0 +1,16 @@
+﻿# ConfigMap de configuration non sensible partagée pour l'application web
+# Le mot de passe de la base n'est pas ici : il passe par un Secret Kubernetes
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: web-config
+  namespace: taskboard
+  labels:
+    app: taskboard
+    tier: web
+data:
+  DB_HOST: "db"
+  DB_PORT: "5432"
+  DB_NAME: "taskboard"
+  DB_USER: "taskboard"
+  APP_PORT: "3000"
