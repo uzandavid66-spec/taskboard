@@ -1,0 +1,17 @@
+﻿# Point d'entrée Kustomize pour déployer le projet TaskBoard : kubectl apply -k k8s/
+# 11-secret.example.yaml est volontairement absent (le vrai Secret est créé hors dépôt)
+# Les manifestes bonus sont laissés commentés jusqu'à leur activation
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - 00-namespace.yaml
+  - 10-configmap.yaml
+  - 12-db-init-configmap.yaml
+  - 20-db-statefulset.yaml
+  - 21-db-service.yaml
+  - 30-web-deployment.yaml
+  - 31-web-service.yaml
+  # Bonus : décommenter lorsque les fichiers correspondants sont prêts
+  # - 40-ingress.yaml
+  # - 50-web-hpa.yaml
+  # - 60-db-networkpolicy.yaml
