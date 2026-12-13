@@ -1,0 +1,35 @@
+# ==============================================================================
+# BONUS K8S-8 : Exposition HTTPS via NGINX Ingress
+# ==============================================================================
+# Prérequis :
+#   1. minikube addons enable ingress
+#   2. Créer le Secret TLS hors dépôt Git (ne jamais commiter .key / .crt) :
+#      openssl req -x509 -nodes -days 365 -newkey rsa:2048 -keyout tls.key -out tls.crt -subj "/CN=taskboard.local"
+#      kubectl create secret tls taskboard-tls -n taskboard --key tls.key --cert tls.crt
+#      Remove-Item tls.key, tls.crt
+# ==============================================================================
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web
+  namespace: taskboard
+  labels:
+    app: taskboard
+    tier: web
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - taskboard.local
+      secretName: taskboard-tls
+  rules:
+    - host: taskboard.local
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port:
+                  number: 3000
