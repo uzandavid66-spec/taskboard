@@ -1,0 +1,15 @@
+# Dépendances
+node_modules/
+
+# Secrets : jamais versionnés
+.env
+!.env.example
+k8s/11-secret.yaml
+*.key
+*.crt
+*.pem
+
+# Divers
+npm-debug.log*
+.DS_Store
+Thumbs.db
