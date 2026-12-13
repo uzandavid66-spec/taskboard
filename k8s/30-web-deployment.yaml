@@ -1,0 +1,101 @@
+﻿# Deployment de l'application web TaskBoard (composant sans état)
+# Maintient 2 réplicas et gère les mises à jour progressives sans interruption de service
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: taskboard
+  labels:
+    app: taskboard
+    tier: web
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  minReadySeconds: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Crée 1 nouveau Pod à la fois et n'autorise aucun Pod indisponible pendant la mise à jour
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: taskboard
+      tier: web
+  template:
+    metadata:
+      labels:
+        app: taskboard
+        tier: web
+    spec:
+      # Désactive le montage automatique du jeton ServiceAccount (le web n'appelle pas l'API K8s)
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 30
+      # Contexte de sécurité au niveau du Pod : exécution non-root (uid/gid 1000) + profil seccomp par défaut
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        # Nommé "web" pour correspondre aux commandes de mise à jour d'image (kubectl set image deployment/web web=...)
+        - name: web
+          image: taskboard-web:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 3000
+          # Injecte toutes les clés de la ConfigMap web-config comme variables d'environnement
+          envFrom:
+            - configMapRef:
+                name: web-config
+          # Injecte le mot de passe depuis le Secret et le nom du Pod depuis les métadonnées Kubernetes
+          env:
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: db-credentials
+                  key: DB_PASSWORD
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          # Sonde de vie : interroge uniquement /healthz (sans toucher à la base) pour éviter les redémarrages en boucle si la DB tombe
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # Sonde de disponibilité : vérifie /readyz (accès base) ; retire le Pod du trafic s'il n'est pas prêt
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          # Pause de 5 s avant l'arrêt pour laisser le temps au Service de retirer le Pod des endpoints
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          # Réservations et limites CPU / mémoire pour l'application Node.js
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 128Mi
+          # Durcissement au niveau du conteneur : non-root, pas d'escalade de privilèges, système de fichiers racine en lecture seule, toutes capabilities retirées
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
