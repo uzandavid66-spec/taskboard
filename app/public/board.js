@@ -84,5 +84,5 @@ request('/api/tasks').then((tasks) => {
 }).finally(() => { add.disabled = false; });
 
 const pod = document.querySelector('#pod');
-request('/api/info').then((info) => { pod.textContent = info.pod; })
+request('/api/info').then((info) => { pod.textContent = `${info.pod} · v${info.version}`; })
   .catch(() => { pod.textContent = 'indisponible'; });

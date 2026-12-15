@@ -1,3 +1,5 @@
+# Base PostgreSQL : composant AVEC état, donc StatefulSet et non Deployment (DB-2).
+# Le Pod garde un nom stable (db-0) et retrouve toujours le même volume.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -8,6 +10,7 @@ metadata:
     tier: db
 spec:
   replicas: 1
+  # Service associé, défini dans 21-db-service.yaml
   serviceName: db
   selector:
     matchLabels:
@@ -19,18 +22,21 @@ spec:
         app: taskboard
         tier: db
     spec:
+      # La base n'appelle pas l'API Kubernetes : pas besoin de jeton
       automountServiceAccountToken: false
       securityContext:
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: postgres
+          # Image officielle, version majeure fixée (DB-1)
           image: postgres:16-alpine
           imagePullPolicy: IfNotPresent
           ports:
             - name: postgres
               containerPort: 5432
           env:
+            # Nom de la base et utilisateur : ConfigMap ; mot de passe : Secret (DB-3)
             - name: POSTGRES_DB
               valueFrom:
                 configMapKeyRef:
@@ -46,9 +52,11 @@ spec:
                 secretKeyRef:
                   name: db-credentials
                   key: DB_PASSWORD
+            # Sous-dossier du volume : initdb exige un répertoire vide
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
           volumeMounts:
+            # Données persistantes, stockées sur le PVC (DB-4)
             - name: db-data
               mountPath: /var/lib/postgresql/data
             # L'image exécute ce script uniquement à l'initialisation d'un PGDATA vide.
@@ -66,6 +74,7 @@ spec:
             periodSeconds: 5
             timeoutSeconds: 3
             failureThreshold: 60
+          # Prêt seulement si PostgreSQL accepte les connexions (DB-7) ; sinon retiré du Service
           readinessProbe:
             exec:
               command:
@@ -74,6 +83,7 @@ spec:
                 - 'pg_isready -h 127.0.0.1 -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
             periodSeconds: 5
             timeoutSeconds: 3
+          # Redémarre le conteneur si PostgreSQL ne répond plus (3 échecs de suite)
           livenessProbe:
             exec:
               command:
@@ -83,6 +93,7 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
+          # Ressources réservées (requests) et maximum autorisé (limits) (K8S-5)
           resources:
             requests:
               cpu: 100m
@@ -94,6 +105,7 @@ spec:
         - name: db-init
           configMap:
             name: db-init
+  # Crée le PVC db-data-db-0 (1 Gi). Il survit à la suppression du Pod (T4).
   volumeClaimTemplates:
     - metadata:
         name: db-data

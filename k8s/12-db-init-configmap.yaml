@@ -1,3 +1,7 @@
+# Script SQL d'initialisation de la base (DB-5), copie de db/init.sql :
+# toute modification de l'un doit être reportée dans l'autre.
+# Il est monté dans /docker-entrypoint-initdb.d et ne s'exécute qu'au premier
+# démarrage, quand le volume de données est vide.
 apiVersion: v1
 kind: ConfigMap
 metadata:

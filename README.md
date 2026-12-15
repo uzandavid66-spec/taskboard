@@ -32,6 +32,10 @@ minikube addons enable metrics-server
 minikube addons enable ingress
 ```
 
+> **Cluster déjà existant :** si un cluster Minikube d'une autre version de Kubernetes est déjà présent sur le poste, le supprimer d'abord avec `minikube delete` (cela efface son contenu).
+>
+> **Version de kubectl :** le client doit avoir au plus une version mineure d'écart avec le cluster (`v1.33` à `v1.35` pour un cluster `v1.34`). Si `kubectl version` affiche un avertissement, installer une version compatible, ou utiliser le client fourni par Minikube : `minikube kubectl -- get pods -n taskboard`.
+
 ---
 
 ## 3. Lancement local avec Docker Compose (facultatif)
@@ -146,6 +150,8 @@ Supprimer le Pod de la base de données puis vérifier qu'il est recréé et que
 ```powershell
 kubectl delete pod db-0 -n taskboard
 kubectl wait --for=condition=Ready pod/db-0 -n taskboard --timeout=120s
+Start-Sleep -Seconds 10          # laisser les Pods web redevenir prêts
+kubectl wait --for=condition=Ready pod -l tier=web -n taskboard --timeout=60s
 Invoke-RestMethod -Uri "http://localhost:3000/api/tasks"
 ```
 
@@ -201,14 +207,13 @@ kubectl get secret db-credentials -n taskboard -o jsonpath='{.data.DB_PASSWORD}'
 *Résultat attendu :* uniquement des noms de variables, la valeur factice `CHANGE_ME` ou des références `secretKeyRef`. La dernière commande montre que Kubernetes encode le Secret en base64 (d'où la nécessité de ne jamais versionner le vrai Secret).
 
 ### T9 — Mise à jour progressive (`rolling update`) et retour arrière (`undo`)
-1. Construire et charger l'image `1.1.0` (ou utiliser la branche `feat/app-1.1.0`) :
+1. Passer la version à `1.1.0` (npm est lancé dans un conteneur : Node.js n'a pas besoin d'être installé), construire et charger l'image, puis remettre les fichiers en `1.0.0` :
 
 ```powershell
-Push-Location app
-npm.cmd version 1.1.0 --no-git-tag-version
-Pop-Location
+docker run --rm -v "${PWD}/app:/app" -w /app node:22.19.0-alpine npm version 1.1.0 --no-git-tag-version
 docker build -t taskboard-web:1.1.0 ./app
 minikube image load taskboard-web:1.1.0
+git restore app/package.json app/package-lock.json
 ```
 
 2. Dans un **Terminal A**, lancer une boucle de requêtes (en remplaçant `$URL` par l'URL obtenue avec `minikube service web -n taskboard --url`) :
@@ -232,7 +237,7 @@ kubectl rollout undo deployment/web -n taskboard
 kubectl rollout status deployment/web -n taskboard
 ```
 
-*Résultat attendu :* aucune ligne `ERREUR` dans le Terminal A ; les Pods basculent progressivement sur la version `1.1.0`, puis reviennent à `1.0.0` après `rollout undo`.
+*Résultat attendu :* aucune ligne `ERREUR` dans le Terminal A ; le champ `version` passe progressivement de `1.0.0` à `1.1.0` (la page affiche aussi `v1.1.0` après rafraîchissement), puis les Pods reviennent à `1.0.0` après `rollout undo`.
 
 ---
 
