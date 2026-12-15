@@ -3,6 +3,7 @@ const express = require('express');
 const { appPort, podName } = require('./config');
 const pool = require('./db');
 const tasks = require('./tasks');
+const { version } = require('../package.json');
 
 const app = express();
 app.disable('x-powered-by');
@@ -25,7 +26,7 @@ app.get('/readyz', async (req, res) => {
   }
 });
 app.get('/api/info', (req, res) => {
-  res.set('Cache-Control', 'no-store').json({ pod: podName });
+  res.set('Cache-Control', 'no-store').json({ pod: podName, version });
 });
 app.use('/api/tasks', tasks);
 app.use('/api', (req, res) => res.status(404).json({ erreur: 'Route introuvable' }));
