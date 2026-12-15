@@ -1,3 +1,5 @@
+# Accès à la base : nom DNS stable "db" (DB-6).
+# Type ClusterIP : joignable uniquement depuis l'intérieur du cluster (T7).
 apiVersion: v1
 kind: Service
 metadata:
@@ -8,10 +10,12 @@ metadata:
     tier: db
 spec:
   type: ClusterIP
+  # Envoie le trafic au Pod portant ces labels (db-0)
   selector:
     app: taskboard
     tier: db
   ports:
     - name: postgres
       port: 5432
+      # Port nommé "postgres" du conteneur (5432)
       targetPort: postgres
