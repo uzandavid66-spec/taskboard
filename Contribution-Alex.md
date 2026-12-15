@@ -41,14 +41,14 @@ minikube image ls | Select-String taskboard
 
 ### 3. Image 1.1.0 pour T9
 
-Dans `app/` : `npm.cmd version 1.1.0 --no-git-tag-version` (met à jour `package.json` et le lock), puis :
+npm est lancé dans un conteneur, Node.js n'a pas besoin d'être installé :
 
 ```powershell
+docker run --rm -v "${PWD}/app:/app" -w /app node:22.19.0-alpine npm version 1.1.0 --no-git-tag-version
 docker build -t taskboard-web:1.1.0 ./app
 minikube image load taskboard-web:1.1.0
+git restore app/package.json app/package-lock.json   # revient à 1.0.0
 ```
-
-Remettre ensuite la version 1.0.0 dans le dépôt (ou utiliser la branche `feat/app-1.1.0` de David).
 
 ### 4. T9 — Mise à jour progressive et retour arrière
 
@@ -72,7 +72,7 @@ kubectl rollout undo deployment/web -n taskboard
 kubectl rollout status deployment/web -n taskboard
 ```
 
-Attendu : aucune ligne `ERREUR`, les noms de Pods changent (nouveau ReplicaSet), puis reviennent à l'ancien ReplicaSet après `undo`.
+Attendu : aucune ligne `ERREUR`, `version` passe de `1.0.0` à `1.1.0`, puis revient à `1.0.0` après `undo`.
 
 ### 5. DOC-7 — Trivy (bonus)
 
